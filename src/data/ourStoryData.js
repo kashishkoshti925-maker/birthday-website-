@@ -11,6 +11,9 @@ export const ourStoryConfig = {
     "A little tribute — for Jayu, the person who makes ordinary days feel a little more beautiful.",
   footerLine:
     "Thank you for being such a beautiful part of my life, J.... I'll always be cheering for you.",
+  /** After chapters — scrolls to cake first, then the user continues to the gift. */
+  journeyCtaLabel: "Continue to Your Birthday Cake 🎂",
+  journeyCtaHint: "Make a wish on your cake — your last surprise comes right after.",
 };
 
 export const storyChapters = [

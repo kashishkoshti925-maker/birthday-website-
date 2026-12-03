@@ -13,8 +13,8 @@ function App() {
   const { startFromUserGesture } = useBirthdayMusic();
 
   const dismissIntro = useCallback(() => {
+    startFromUserGesture();
     setIntroOpen(false);
-    void startFromUserGesture();
     window.requestAnimationFrame(() => {
       document.getElementById("welcome")?.scrollIntoView({ behavior: "smooth" });
     });

@@ -101,6 +101,10 @@ export default function BirthdayCelebration() {
     if (!wished) setWished(true);
   };
 
+  const scrollToFinalSurprise = () => {
+    document.getElementById("final-surprise")?.scrollIntoView({ behavior: "smooth" });
+  };
+
   return (
     <section
       id="birthday-celebration"
@@ -193,15 +197,26 @@ export default function BirthdayCelebration() {
 
         <AnimatePresence>
           {wished && (
-            <motion.p
+            <motion.div
               initial={reduceMotion ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.6 }}
-              className="mt-8 font-display text-[clamp(1.1rem,2.6vw,1.4rem)] italic text-romantic-gold/95"
+              className="mt-8 space-y-6"
             >
-              {birthdayCelebrationData.wishConfirmed}
-            </motion.p>
+              <p className="font-display text-[clamp(1.1rem,2.6vw,1.4rem)] italic text-romantic-gold/95">
+                {birthdayCelebrationData.wishConfirmed}
+              </p>
+              <motion.button
+                type="button"
+                onClick={scrollToFinalSurprise}
+                whileHover={reduceMotion ? undefined : { scale: 1.04 }}
+                whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-romantic-gold/40 bg-gradient-to-r from-pink-200/10 via-romantic-rose/15 to-pink-200/10 px-10 py-3.5 font-display text-sm font-medium tracking-wide text-pink-50 shadow-lg shadow-black/25 transition hover:border-romantic-gold/60 sm:text-base"
+              >
+                {birthdayCelebrationData.finaleCtaLabel}
+              </motion.button>
+            </motion.div>
           )}
         </AnimatePresence>
       </div>

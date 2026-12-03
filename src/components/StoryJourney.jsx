@@ -50,9 +50,9 @@ export default function StoryJourney() {
 
   const closeChapter = useCallback(() => setActiveId(null), []);
 
-  const scrollToFinale = useCallback(() => {
+  const scrollToBirthdayCake = useCallback(() => {
     closeChapter();
-    document.getElementById("final-surprise")?.scrollIntoView({ behavior: "smooth" });
+    document.getElementById("birthday-celebration")?.scrollIntoView({ behavior: "smooth" });
   }, [closeChapter]);
 
   const reveal = activeChapter ? REVEAL[activeChapter.id] ?? REVEAL["chapter-special-person"] : null;
@@ -119,11 +119,16 @@ export default function StoryJourney() {
         >
           <button
             type="button"
-            onClick={scrollToFinale}
-            className="inline-flex items-center gap-2 rounded-full border border-romantic-gold/35 bg-pink-100/10 px-8 py-3 font-display text-sm font-medium tracking-wide text-pink-50 transition hover:border-romantic-gold/55"
+            onClick={scrollToBirthdayCake}
+            className="inline-flex items-center justify-center gap-2 rounded-full border border-romantic-gold/35 bg-pink-100/10 px-8 py-3 font-display text-sm font-medium tracking-wide text-pink-50 transition hover:border-romantic-gold/55"
           >
-            One Last Surprise 🎁
+            {ourStoryConfig.journeyCtaLabel}
           </button>
+          {ourStoryConfig.journeyCtaHint ? (
+            <p className="mx-auto mt-3 max-w-md font-display text-xs leading-relaxed text-pink-200/50 sm:text-sm">
+              {ourStoryConfig.journeyCtaHint}
+            </p>
+          ) : null}
         </motion.div>
 
         <motion.footer className="mt-16 text-center sm:mt-20">

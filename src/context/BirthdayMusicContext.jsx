@@ -9,6 +9,11 @@ import {
 import { loadYouTubeIframeApi } from "../utils/youtubeIframeApi";
 import { parseYouTubeVideoId, describeYouTubeConfigInput } from "../utils/parseYouTubeVideoId";
 import { youtubeErrorMessage, YT_STATE_LABELS } from "../utils/youtubePlayerErrors";
+import {
+  getStoredYoutubePlayer,
+  getStoredYoutubeVideoId,
+  setStoredYoutubePlayer,
+} from "../utils/birthdayYoutubePlayerStore";
 
 export { BIRTHDAY_MUSIC_TITLE, BIRTHDAY_MUSIC_SUBTITLE };
 
@@ -26,6 +31,8 @@ export function BirthdayMusicProvider({ children }) {
   const playerRef = useRef(null);
   const wantPlayRef = useRef(false);
   const initGenRef = useRef(0);
+  const onStateChangeRef = useRef(() => {});
+  const onPlayerErrorRef = useRef(() => {});
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [musicEnabled, setMusicEnabled] = useState(false);
@@ -65,37 +72,85 @@ export function BirthdayMusicProvider({ children }) {
     }
   }, []);
 
-  const tryPlay = useCallback(
-    (reason = "manual") => {
-      const player = playerRef.current;
-      if (!player?.playVideo) {
-        debugLog("tryPlay: no player yet", { reason });
+  const setYtErrorRef = useRef(setYtError);
+  setYtErrorRef.current = setYtError;
+
+  onStateChangeRef.current = (event) => {
+    const YT = window.YT;
+    if (!YT?.PlayerState) return;
+    const label = YT_STATE_LABELS[event.data] ?? event.data;
+    debugLog("onStateChange", { state: event.data, label });
+    const { PAUSED, PLAYING, ENDED, BUFFERING, UNSTARTED, CUED } = YT.PlayerState;
+    if (event.data === PLAYING) {
+      setIsPlaying(true);
+      setPlaybackBlocked(false);
+    } else if (event.data === PAUSED) {
+      setIsPlaying(false);
+    } else if (event.data === ENDED) {
+      setIsPlaying(false);
+      try {
+        event.target.playVideo();
+      } catch (err) {
+        debugLog("loop playVideo failed", err);
         setPlaybackBlocked(true);
-        return;
+      }
+    } else if (event.data === BUFFERING && wantPlayRef.current) {
+      setIsPlaying(true);
+      setPlaybackBlocked(false);
+    } else if (event.data === UNSTARTED || event.data === CUED) {
+      debugLog("onStateChange: unstarted/cued");
+    }
+  };
+
+  onPlayerErrorRef.current = (event) => {
+    setYtErrorRef.current(event?.data ?? 0);
+  };
+
+  const tryPlay = useCallback((reason = "manual") => {
+    const player = playerRef.current;
+    if (!player?.playVideo) {
+      debugLog("tryPlay: no player yet", { reason });
+      setPlaybackBlocked(true);
+      return false;
+    }
+    try {
+      debugLog("tryPlay: calling playVideo()", { reason, origin: window.location.origin });
+      try {
+        player.unMute?.();
+      } catch {
+        /* optional */
       }
       try {
-        debugLog("tryPlay: calling playVideo()", { reason, origin: window.location.origin });
-        player.playVideo();
-        setPlaybackBlocked(false);
-        window.setTimeout(() => {
-          try {
-            const state = player.getPlayerState?.();
-            if (wantPlayRef.current && state === window.YT?.PlayerState?.PAUSED) {
-              debugLog("onAutoplayBlocked (heuristic): still paused after playVideo");
-              setPlaybackBlocked(true);
-            }
-          } catch {
-            /* ignore */
-          }
-        }, 800);
-      } catch (err) {
-        debugLog("tryPlay: exception", err);
-        setPlaybackBlocked(true);
-        setIsPlaying(false);
+        player.setVolume?.(85);
+      } catch {
+        /* optional */
       }
-    },
-    [],
-  );
+      player.playVideo();
+      setPlaybackBlocked(false);
+      window.setTimeout(() => {
+        try {
+          const state = player.getPlayerState?.();
+          const YT = window.YT;
+          const playing =
+            state === YT?.PlayerState?.PLAYING || state === YT?.PlayerState?.BUFFERING;
+          if (wantPlayRef.current && !playing) {
+            debugLog("onAutoplayBlocked (heuristic): still paused after playVideo");
+            setPlaybackBlocked(true);
+          } else if (playing) {
+            setPlaybackBlocked(false);
+          }
+        } catch {
+          /* ignore */
+        }
+      }, 900);
+      return true;
+    } catch (err) {
+      debugLog("tryPlay: exception", err);
+      setPlaybackBlocked(true);
+      setIsPlaying(false);
+      return false;
+    }
+  }, []);
 
   useEffect(() => {
     const described = describeYouTubeConfigInput(BIRTHDAY_YOUTUBE_VIDEO_ID);
@@ -125,8 +180,39 @@ export function BirthdayMusicProvider({ children }) {
     let playerInstance = null;
     let cancelled = false;
 
+    const attachReadyPlayer = (target) => {
+      if (cancelled || generation !== initGenRef.current) return;
+      playerRef.current = target;
+      setStoredYoutubePlayer(target, videoId);
+      try {
+        target.setVolume?.(85);
+      } catch {
+        /* optional */
+      }
+      setPlayerReady(true);
+      setLoadError(false);
+      setYoutubeErrorCode(null);
+      setYoutubeErrorDetail("");
+      debugLog("onReady (reused or new)", {
+        videoId,
+        wantPlay: wantPlayRef.current,
+      });
+      if (wantPlayRef.current) {
+        tryPlay("onReady+wantPlay");
+      }
+    };
+
     const init = async () => {
       try {
+        const stored = getStoredYoutubePlayer();
+        if (stored?.playVideo && getStoredYoutubeVideoId() === videoId) {
+          playerRef.current = stored;
+          setPlayerReady(true);
+          debugLog("reusing session YouTube player");
+          if (wantPlayRef.current) tryPlay("reuse+wantPlay");
+          return;
+        }
+
         debugLog("loading YouTube IFrame API…");
         const YT = await loadYouTubeIframeApi();
         if (cancelled || generation !== initGenRef.current) return;
@@ -134,6 +220,20 @@ export function BirthdayMusicProvider({ children }) {
         const host = document.getElementById(PLAYER_HOST_ID);
         if (!host) {
           setYtError(2, "Missing #birthday-youtube-host element.");
+          return;
+        }
+
+        if (host.querySelector("iframe")) {
+          debugLog("host already has iframe — waiting for stored player");
+          const waitStored = () => {
+            const p = getStoredYoutubePlayer();
+            if (p?.playVideo && getStoredYoutubeVideoId() === videoId) {
+              attachReadyPlayer(p);
+              return;
+            }
+            window.setTimeout(waitStored, 50);
+          };
+          waitStored();
           return;
         }
 
@@ -147,10 +247,10 @@ export function BirthdayMusicProvider({ children }) {
           modestbranding: 1,
           rel: 0,
           playsinline: 1,
+          mute: 0,
           loop: 1,
           playlist: videoId,
           origin: window.location.origin,
-          widget_referrer: window.location.href,
         };
 
         debugLog("creating YT.Player", { videoId, playerVars });
@@ -162,54 +262,13 @@ export function BirthdayMusicProvider({ children }) {
           playerVars,
           events: {
             onReady: (event) => {
-              if (cancelled || generation !== initGenRef.current) return;
-              playerRef.current = event.target;
-              try {
-                event.target.setVolume(85);
-              } catch (err) {
-                debugLog("setVolume failed", err);
-              }
-              setPlayerReady(true);
-              setLoadError(false);
-              setYoutubeErrorCode(null);
-              setYoutubeErrorDetail("");
-              debugLog("onReady", {
-                videoId,
-                origin: window.location.origin,
-                wantPlay: wantPlayRef.current,
-              });
-              if (wantPlayRef.current) {
-                tryPlay("onReady+wantPlay");
-              }
+              attachReadyPlayer(event.target);
             },
             onStateChange: (event) => {
-              if (cancelled) return;
-              const label = YT_STATE_LABELS[event.data] ?? event.data;
-              debugLog("onStateChange", { state: event.data, label });
-              const { PAUSED, PLAYING, ENDED, BUFFERING, UNSTARTED, CUED } = YT.PlayerState;
-              if (event.data === PLAYING) {
-                setIsPlaying(true);
-                setPlaybackBlocked(false);
-              } else if (event.data === PAUSED) {
-                setIsPlaying(false);
-              } else if (event.data === ENDED) {
-                setIsPlaying(false);
-                try {
-                  event.target.playVideo();
-                } catch (err) {
-                  debugLog("loop playVideo failed", err);
-                  setPlaybackBlocked(true);
-                }
-              } else if (event.data === BUFFERING && wantPlayRef.current) {
-                setIsPlaying(true);
-                setPlaybackBlocked(false);
-              } else if (event.data === UNSTARTED || event.data === CUED) {
-                debugLog("onStateChange: unstarted/cued");
-              }
+              onStateChangeRef.current(event);
             },
             onError: (event) => {
-              if (cancelled) return;
-              setYtError(event?.data ?? 0);
+              onPlayerErrorRef.current(event);
             },
           },
         });
@@ -231,16 +290,7 @@ export function BirthdayMusicProvider({ children }) {
 
     return () => {
       cancelled = true;
-      debugLog("cleanup: destroying player", { generation });
-      try {
-        playerInstance?.destroy?.();
-      } catch (err) {
-        debugLog("destroy error", err);
-      }
-      if (generation === initGenRef.current) {
-        playerRef.current = null;
-        setPlayerReady(false);
-      }
+      debugLog("cleanup: keep player alive for session", { generation });
     };
   }, [videoId, setYtError, tryPlay]);
 
@@ -260,17 +310,30 @@ export function BirthdayMusicProvider({ children }) {
       return;
     }
 
-    if (playerReady && playerRef.current?.playVideo) {
-      debugLog("startFromUserGesture: player already ready — playVideo in click gesture");
-      tryPlay("openSurprise");
-      return;
+    if (playerRef.current?.playVideo) {
+      const played = tryPlay("openSurprise");
+      if (played) return;
     }
 
-    debugLog(
-      "startFromUserGesture: waiting for onReady (if YouTube loads slowly, tap Play on the music card)",
-    );
-    setPlaybackBlocked(true);
-  }, [videoId, loadError, youtubeErrorCode, playerReady, tryPlay]);
+    let attempts = 0;
+    const maxAttempts = 50;
+    const poll = () => {
+      if (!wantPlayRef.current || attempts >= maxAttempts) {
+        if (attempts >= maxAttempts) {
+          debugLog("startFromUserGesture: poll timeout — tap Play on music card");
+          setPlaybackBlocked(true);
+        }
+        return;
+      }
+      attempts += 1;
+      if (playerRef.current?.playVideo) {
+        const played = tryPlay("openSurprise-poll");
+        if (played) return;
+      }
+      window.requestAnimationFrame(poll);
+    };
+    window.requestAnimationFrame(poll);
+  }, [videoId, loadError, youtubeErrorCode, tryPlay]);
 
   const togglePlay = useCallback(() => {
     setMusicEnabled(true);

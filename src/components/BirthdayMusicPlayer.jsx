@@ -82,17 +82,25 @@ export default function BirthdayMusicPlayer({ embedded = false }) {
           )}
           {!loadError && playbackBlocked && (
             <p className="mt-0.5 font-display text-[0.65rem] leading-snug text-romantic-gold/90 sm:text-xs">
-              {playerReady ? "Tap play to start the music" : "Loading YouTube player…"}
+              {playerReady
+                ? "Tap ▶ once to start the song on your phone"
+                : "Loading music… tap ▶ when ready"}
             </p>
           )}
         </div>
 
         <motion.button
           type="button"
-          onClick={togglePlay}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            togglePlay();
+          }}
+          onClick={(e) => {
+            e.preventDefault();
+          }}
           whileTap={reduceMotion ? undefined : { scale: 0.92 }}
           whileHover={reduceMotion ? undefined : { scale: 1.05 }}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-romantic-gold/40 bg-pink-100/10 text-pink-50 transition-colors hover:border-romantic-gold/60"
+          className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-romantic-gold/40 bg-pink-100/10 text-pink-50 transition-colors hover:border-romantic-gold/60 sm:h-10 sm:w-10"
           aria-label={isPlaying ? "Pause music" : "Play music"}
           aria-pressed={isPlaying}
         >

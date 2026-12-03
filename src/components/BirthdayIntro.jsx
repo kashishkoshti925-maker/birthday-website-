@@ -1,9 +1,17 @@
+import { useRef } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Heart, Sparkles, Star } from "lucide-react";
 import { MiniTeddy } from "./RomanticDecor";
 
 export default function BirthdayIntro({ open, onOpen }) {
   const reduceMotion = useReducedMotion();
+  const openedRef = useRef(false);
+
+  const handleOpen = () => {
+    if (openedRef.current) return;
+    openedRef.current = true;
+    onOpen();
+  };
 
   return (
     <AnimatePresence>
@@ -72,7 +80,8 @@ export default function BirthdayIntro({ open, onOpen }) {
             </p>
             <motion.button
               type="button"
-              onClick={onOpen}
+              onPointerDown={handleOpen}
+              onClick={handleOpen}
               whileHover={reduceMotion ? undefined : { scale: 1.05 }}
               whileTap={reduceMotion ? undefined : { scale: 0.97 }}
               className="group relative overflow-hidden rounded-full border border-romantic-gold/45 bg-gradient-to-r from-pink-200/15 via-romantic-rose/20 to-pink-200/15 px-10 py-4 font-display text-base font-medium tracking-wide text-pink-50 shadow-lg shadow-black/30 backdrop-blur-md transition-colors hover:border-romantic-gold/65"

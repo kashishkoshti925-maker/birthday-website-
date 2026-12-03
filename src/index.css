@@ -251,6 +251,31 @@ button {
     pointer-events: none !important;
   }
 
+  /* iOS / mobile: fully clipped iframes often never start audio — keep a tiny playable surface */
+  @media (max-width: 767px), (hover: none) and (pointer: coarse) {
+    .birthday-youtube-hidden {
+      left: 0 !important;
+      bottom: 0 !important;
+      top: auto !important;
+      width: 2px !important;
+      height: 2px !important;
+      opacity: 0.01 !important;
+      visibility: visible !important;
+      clip: auto !important;
+      clip-path: none !important;
+      overflow: visible !important;
+    }
+
+    .birthday-youtube-hidden iframe {
+      visibility: visible !important;
+      opacity: 0.01 !important;
+      width: 200px !important;
+      height: 200px !important;
+      max-width: none !important;
+      pointer-events: none !important;
+    }
+  }
+
   /* Temporary diagnostic — visible 200×200 embed */
   .birthday-youtube-debug-visible {
     position: fixed !important;

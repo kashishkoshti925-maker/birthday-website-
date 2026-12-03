@@ -5,4 +5,5 @@ export const birthdayCelebrationData = {
   wishButtonLabel: "Make a Wish ✨",
   wishConfirmed:
     "Your wish is on its way to the stars — may it come true, J.... ✨",
+  finaleCtaLabel: "Open Your Last Surprise 🎁",
 };
